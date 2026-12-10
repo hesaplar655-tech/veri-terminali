@@ -104,10 +104,14 @@ def yuzde_filtre(v, nd=1, isaret=True):
 
 
 @app.template_filter("dolar")
-def dolar_filtre(v, nd=0):
+def dolar_filtre(v, nd=0, isaret=False):
+    """1234.5 -> '$1,235'; isaret=True ile '+$1,235' / '-$1,235'."""
     if v is None:
         return "—"
-    return ("-" if v < 0 else "") + f"${abs(v):,.{nd}f}"
+    if round(v, nd) == 0:
+        return f"${0:,.{nd}f}"
+    on = ("+" if v > 0 else "-") if isaret else ("-" if v < 0 else "")
+    return on + f"${abs(v):,.{nd}f}"
 
 
 @app.template_filter("sayi")

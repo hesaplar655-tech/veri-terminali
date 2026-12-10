@@ -109,7 +109,7 @@
         <thead>
           <tr>
             <th>Ticker</th><th>Varlık</th><th class="sag">Ağırlık</th><th class="sag">Değer</th>
-            <th class="sag">Alış</th><th class="sag">Son</th><th class="sag">Getiri (USD)</th><th class="sag">Temettü</th>
+            <th class="sag">Alış</th><th class="sag">Son</th><th class="sag">Getiri (%)</th><th class="sag">Getiri ($)</th><th class="sag">Temettü</th>
             <th class="sag">β</th><th class="sag">Δ</th><th class="sag">↑Δ</th><th class="sag">↓Δ</th><th class="sag">2Y Δ</th><th class="sag">6A Getiri</th>
           </tr>
         </thead>
@@ -117,7 +117,7 @@
           {% for yon, baslik in [("long", "Long"), ("short", "Short")] %}
             {% set satirlar = v.pozisyonlar | selectattr("yon", "equalto", yon) | list %}
             {% if satirlar %}
-            <tr class="mp-grup"><td colspan="14">{{ baslik }}</td></tr>
+            <tr class="mp-grup"><td colspan="15">{{ baslik }}</td></tr>
             {% for p in satirlar %}
             <tr>
               <td><b>{{ p.ticker }}</b></td>
@@ -127,6 +127,8 @@
               <td class="sag">{{ p.alis_fiyati | sayi(2) }}{% if p.para == "TRY" %} ₺{% endif %}</td>
               <td class="sag">{{ p.son_fiyat | sayi(2) }}{% if p.para == "TRY" %} ₺{% endif %}</td>
               <td class="sag {{ p.getiri_usd | renk }}">{{ p.getiri_usd | yuzde(2) }}</td>
+              {% set kz = p.deger_usd - p.maliyet_usd %}
+              <td class="sag {{ kz | renk }}">{{ kz | dolar(0, true) }}</td>
               <td class="sag">{% if p.temettu_usd %}{{ p.temettu_usd | dolar(2) }}{% else %}—{% endif %}</td>
               <td class="sag">{{ p.beta | sayi(2) }}</td>
               <td class="sag {{ p.delta | renk }}">{{ p.delta | sayi(2) }}</td>
@@ -138,13 +140,13 @@
             {% endfor %}
             {% endif %}
           {% endfor %}
-          <tr class="mp-grup"><td colspan="14">Nakit</td></tr>
+          <tr class="mp-grup"><td colspan="15">Nakit</td></tr>
           <tr>
             <td><b>CASH</b></td>
             <td>Nakit{% if o.teminat %} (short teminatı {{ o.teminat | dolar }} dahil){% endif %}</td>
             <td class="sag">{{ o.nakit_agirlik | sayi(2) }}%</td>
             <td class="sag">{{ o.nakit | dolar }}</td>
-            <td></td><td></td><td></td><td></td>
+            <td></td><td></td><td></td><td></td><td></td>
             <td class="sag">0.00</td><td class="sag">0.00</td><td class="sag">0.00</td><td class="sag">0.00</td><td class="sag">0.00</td><td class="sag">—</td>
           </tr>
           {% set t = v.toplam %}
@@ -154,6 +156,8 @@
             <td class="sag">{{ t.deger_usd | dolar }}</td>
             <td></td><td></td>
             <td class="sag {{ o.toplam_getiri | renk }}">{{ o.toplam_getiri | yuzde(2) }}</td>
+            {% set kz_toplam = o.deger - v.baslangic_sermaye %}
+            <td class="sag {{ kz_toplam | renk }}">{{ kz_toplam | dolar(0, true) }}</td>
             <td class="sag">{% if t.temettu_usd %}{{ t.temettu_usd | dolar(2) }}{% else %}—{% endif %}</td>
             <td></td>
             <td class="sag {{ t.delta | renk }}">{{ t.delta | sayi(2) }}</td>
@@ -169,7 +173,7 @@
       β: son 1 yılın günlük USD getirileriyle VT'ye göre beta. Δ = ağırlık × β (short'ta ağırlık negatif).
       ↑Δ / ↓Δ: yalnız VT'nin yükseldiği / düştüğü günlerdeki betayla. 2Y Δ: 2 yıllık betayla.
       6A Getiri: son 6 ayın USD getirisi (toplam satırı mevcut ağırlıklarla).
-      TL hisseler USDTRY kuruyla dolara çevrilir. Getiri (USD): maliyete göre, temettü hariç.
+      TL hisseler USDTRY kuruyla dolara çevrilir. Getiri (%) ve Getiri ($): USD cinsinden, maliyete göre, temettü hariç (toplam satırı temettü ve nakit dahil, başlangıç sermayesine göre).
       Short'ta getiri, fiyat düştükçe pozitiftir.
     </p>
   </section>
