@@ -244,8 +244,19 @@ always-on task olarak `scheduler.py` calisiyor)
   - `/` - giris sayfasi: bugunun tarihi + gecen hafta ile onumuzdeki hafta
     arasi (bugun-7 .. bugun+6, 14 gun, bugun dahil, her gun icin ayri blok)
     ekonomik takvim, "Devam Et" butonu.
-  - `/panel` - "Devam Et"ten sonra gelen secim ekrani, iki buyuk kart:
-    "Piyasa Gostergeleri" ve "Sirket Analizleri".
+  - `/panel` - "Devam Et"ten sonra gelen secim ekrani, uc buyuk kart:
+    "Piyasa Gostergeleri", "Sirket Analizleri" ve "Model Portfoy".
+  - `/panel/model-portfoy` - iki kart: `/panel/model-portfoy/performans`
+    (ozet, zirveden dusus, takvim getirileri, faktor analizi, long/short
+    pozisyon tablosu, temettuler, islemler) ve
+    `/panel/model-portfoy/karsilastirma` (portfoy, S&P 500, Nasdaq 100, altin,
+    BIST 100 TL/USD getiri grafigi ve donem tablosu). Veri
+    `sources/model_portfoy.py` (saatte bir). Pozisyonlar dosyanin basindaki
+    `ALIMLAR` listesinde: yeni bir alim/short icin bir satir eklemek yeterli.
+    Kalan para SCHP (TIPS ETF) fonunda durur; yeni long alimlarin parasi
+    fondan cikarilir, short satis parasi nakitte teminat olarak bekler.
+    Temettuler Yahoo Finance'ten, hak dusum gununde nakde eklenir.
+    Kurallarin tamami dosyanin docstring'inde.
   - `/panel/piyasa-gostergeleri` - diger veri kaynaklarinin kart goruntusu
     (ekonomik takvim disinda, `templates/piyasa_gostergeleri.html`). Kart detay
     sayfalarindaki geri linki buraya doner.

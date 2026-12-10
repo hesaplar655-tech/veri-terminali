@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block bodyclass %}genis{% endblock %}
+{% block title %}Getiri Karşılaştırması - Veri Terminali{% endblock %}
+{% block content %}
+  <p><a href="{{ url_for('model_portfoy') }}">&larr; model portföy</a></p>
+  <h1>Getiri Karşılaştırması</h1>
+  {% if record and record.veri.karsilastirma %}
+  <p class="ts">son güncelleme: {{ record.guncellenme_zamani }} · saatte bir güncellenir</p>
+
+  <section class="mp-kart">
+    <div class="mp-toggle" id="donemler"></div>
+    <div class="chart-wrap mp-chart-buyuk"><canvas id="k-chart"></canvas></div>
+    <p class="ts" id="k-not"></p>
+  </section>
+
+  <section class="mp-kart">
+    <div class="mp-kart-ust"><span class="mp-baslik">Dönem Getirileri</span></div>
+    <div class="table"><table id="k-tablo"></table></div>
+    <p class="ts">
+      Her dönemin getirisi, dönem başından önceki son kapanışa göre hesaplanır. Model Portföy USD,
+      BIST 100 (TL) TL cinsindendir; diğerleri USD. Model Portföy yalnızca başlangıç tarihinden sonraki
+      dönemlerde gösterilir. Veriler TradingView'den alınır (SP:SPX, NASDAQ:NDX, OANDA:XAUUSD,
+      BIST:XU100, BIST:XU100.USD).
+    </p>
+  </section>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script>
+    const k = {{ record.veri.karsilastirma | tojson }};
+    const RENK = { portfoy: '#4fd1c5', spx: '#5b8def', ndx: '#b07cf2', altin: '#e3b341', xu100: '#ef6f6c', xu100_usd: '#f0883e' };
+    const tarihler = k.tarihler;
+    const son = tarihler[tarihler.length - 1];
+
+    function gunOnce(iso, ay, yil) {
+      const d = new Date(iso + 'T00:00:00Z');
+      if (ay) d.setUTCMonth(d.getUTCMonth() - ay);
+      if (yil) d.setUTCFullYear(d.getUTCFullYear() - yil);
+      return d.toISOString().slice(0, 10);
+    }
+    // baz: donem basindan once (ya da o gun) son kapanis; indeks olarak
+    function bazIndeks(bazTarih) {
+      let i = -1;
+      for (let j = 0; j < tarihler.length; j++) { if (tarihler[j] <= bazTarih) i = j; else break; }
+      return Math.max(i, 0);
+    }
+    const DONEMLER = [
+      { ad: 'Başlangıçtan', baz: () => k.baz_tarihi },
+      { ad: '1A', baz: () => gunOnce(son, 1) },
+      { ad: '3A', baz: () => gunOnce(son, 3) },
+      { ad: '6A', baz: () => gunOnce(son, 6) },
+      { ad: 'YBB', baz: () => (parseInt(son.slice(0, 4)) - 1) + '-12-31' },
+      { ad: '1Y', baz: () => gunOnce(son, 0, 1) },
+      { ad: '3Y', baz: () => gunOnce(son, 0, 3) },
+    ];
+
+    function getiriler(bi) {
+      return k.seriler.map(s => {
+        const b = s.degerler[bi];
+        const veri = s.degerler.slice(bi).map(v => (b == null || v == null) ? null : (v / b - 1) * 100);
+        return { s, veri, son: veri[veri.length - 1] };
+      });
+    }
+
+    const ctx = document.getElementById('k-chart');
+    const chart = new Chart(ctx, {
+      type: 'line',
+      data: { labels: [], datasets: [] },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        interaction: { mode: 'index', intersect: false },
+        scales: {
+          x: { ticks: { color: '#8a90a2', maxTicksLimit: 10 }, grid: { color: '#232838' } },
+          y: {
+            ticks: { color: '#8a90a2', callback: v => (v > 0 ? '+' : '') + v.toFixed(1) + '%' },
+            grid: { color: c => c.tick.value === 0 ? '#4a5164' : '#232838' },
+          },
+        },
+        plugins: {
+          legend: { labels: { color: '#e6e8ee' } },
+          tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.parsed.y >= 0 ? '+' : ''}${c.parsed.y.toFixed(2)}%` } },
+        },
+      },
+    });
+
+    const kutu = document.getElementById('donemler');
+    kutu.innerHTML = '<span class="ts">DÖNEM</span>' +
+      DONEMLER.map((d, i) => `<button type="button" class="btn-sm btn-sm-ghost" data-i="${i}">${d.ad}</button>`).join('');
+
+    function ciz(i) {
+      const bi = bazIndeks(DONEMLER[i].baz());
+      const g = getiriler(bi).filter(x => x.son != null);
+      chart.data.labels = tarihler.slice(bi);
+      chart.data.datasets = g.map(x => ({
+        label: x.s.ad, data: x.veri,
+        borderColor: RENK[x.s.anahtar], backgroundColor: RENK[x.s.anahtar],
+        borderWidth: x.s.anahtar === 'portfoy' ? 3 : 1.6,
+        pointRadius: chart.data.labels.length < 40 ? 2 : 0, tension: 0.1, spanGaps: true,
+      }));
+      chart.update();
+      document.getElementById('k-not').textContent =
+        `Baz: ${tarihler[bi]} kapanışı = 0%. ` + (g.some(x => x.s.anahtar === 'portfoy') ? '' : 'Model Portföy bu dönemin başında henüz yoktu.');
+      kutu.querySelectorAll('button').forEach(b => b.classList.toggle('btn-sm-ghost', +b.dataset.i !== i));
+    }
+    kutu.querySelectorAll('button').forEach(b => b.addEventListener('click', () => ciz(+b.dataset.i)));
+    ciz(0);
+
+    // donem getirileri tablosu
+    (function () {
+      const satirlar = k.seriler.map(s => {
+        const hucreler = DONEMLER.map(d => {
+          const bi = bazIndeks(d.baz());
+          const b = s.degerler[bi], v = s.degerler[s.degerler.length - 1];
+          if (b == null || v == null) return '<td class="sag">—</td>';
+          const r = (v / b - 1) * 100;
+          return `<td class="sag ${r > 0 ? 'poz' : r < 0 ? 'neg' : ''}">${r >= 0 ? '+' : ''}${r.toFixed(2)}%</td>`;
+        }).join('');
+        return `<tr><td><span class="mp-nokta" style="background:${RENK[s.anahtar]}"></span>${s.ad}</td>${hucreler}</tr>`;
+      }).join('');
+      document.getElementById('k-tablo').innerHTML =
+        '<thead><tr><th></th>' + DONEMLER.map(d => `<th class="sag">${d.ad}</th>`).join('') + '</tr></thead><tbody>' + satirlar + '</tbody>';
+    })();
+  </script>
+  {% else %}
+    <p class="ts">Karşılaştırma verisi henüz hesaplanmadı. Scheduler çalıştığında burası dolacak (saatte bir).</p>
+  {% endif %}
+{% endblock %}

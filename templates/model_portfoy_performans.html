@@ -1,0 +1,295 @@
+{% extends "base.html" %}
+{% block bodyclass %}genis{% endblock %}
+{% block title %}Portföy Performansı - Veri Terminali{% endblock %}
+{% block content %}
+  <p><a href="{{ url_for('model_portfoy') }}">&larr; model portföy</a></p>
+  <h1>Model Portföy: Performans</h1>
+  {% if record %}
+  {% set v = record.veri %}
+  {% set o = v.ozet %}
+  <p class="ts">
+    son güncelleme: {{ record.guncellenme_zamani }} · veriler {{ v.son_tarih }} kapanışına kadar
+    (gün içinde son fiyat) · saatte bir güncellenir · tüm tutarlar USD
+  </p>
+
+  <div class="mp-stats">
+    <div class="mp-stat"><div class="mp-stat-k">Portföy değeri</div><div class="mp-stat-v">{{ o.deger | dolar }}</div></div>
+    <div class="mp-stat"><div class="mp-stat-k">Toplam getiri</div><div class="mp-stat-v {{ o.toplam_getiri | renk }}">{{ o.toplam_getiri | yuzde(2) }}</div></div>
+    <div class="mp-stat"><div class="mp-stat-k">Son gün</div><div class="mp-stat-v {{ o.son_gun_getiri | renk }}">{{ o.son_gun_getiri | yuzde(2) }}</div></div>
+    <div class="mp-stat"><div class="mp-stat-k">Long / Short / Net</div><div class="mp-stat-v">{{ o.long_agirlik | sayi(1) }}% / {{ o.short_agirlik | sayi(1) }}% / {{ o.net_agirlik | sayi(1) }}%</div></div>
+    <div class="mp-stat"><div class="mp-stat-k">Alınan temettü</div><div class="mp-stat-v">{{ o.temettu_toplam | dolar(2) }}</div></div>
+    <div class="mp-stat"><div class="mp-stat-k">Başlangıç</div><div class="mp-stat-v">{{ v.baslangic_tarihi }} · {{ v.baslangic_sermaye | dolar }}</div></div>
+  </div>
+
+  <section class="mp-kart">
+    <div class="mp-kart-ust">
+      <div>
+        <span class="mp-baslik">Zirveden Düşüş</span>
+        <span class="mp-buyuk {{ o.guncel_dd | renk }}">{{ o.guncel_dd | yuzde(2) }}</span>
+        <div class="ts">Zirve {{ o.zirve_tarihi }} · Getiriler {{ v.son_tarih }} tarihine kadar</div>
+      </div>
+    </div>
+    <div class="chart-wrap mp-chart"><canvas id="deger-chart"></canvas></div>
+  </section>
+
+  <section class="mp-kart">
+    <div class="mp-kart-ust">
+      <span class="mp-baslik">Takvim Getirileri</span>
+      <span class="ts">{{ v.son_tarih }} tarihine kadar günlük getiriler bileşik</span>
+    </div>
+    <div class="table">
+      <table class="mp-takvim">
+        <thead>
+          <tr>
+            <th rowspan="2">Yıl</th>
+            <th colspan="12" class="orta">Aylık</th>
+            <th colspan="4" class="orta ayrac">Çeyreklik</th>
+            <th rowspan="2" class="orta ayrac">Yıllık</th>
+          </tr>
+          <tr>
+            {% for ay in ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"] %}<th class="orta">{{ ay }}</th>{% endfor %}
+            {% for q in ["Ç1", "Ç2", "Ç3", "Ç4"] %}<th class="orta {% if loop.first %}ayrac{% endif %}">{{ q }}</th>{% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for y in v.takvim %}
+          <tr>
+            <td><b>{{ y.yil }}</b></td>
+            {% for r in y.aylar %}<td class="orta kz-{{ r | renk }}">{% if r is not none %}{{ r | yuzde }}{% endif %}</td>{% endfor %}
+            {% for r in y.ceyrekler %}<td class="orta kz-{{ r | renk }} {% if loop.first %}ayrac{% endif %}">{% if r is not none %}{{ r | yuzde }}{% endif %}</td>{% endfor %}
+            <td class="orta ayrac kz-{{ y.yillik | renk }}"><b>{{ y.yillik | yuzde }}</b></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="ts">Getiriler zaman ağırlıklı ve bileşiktir. İlk ve son dönem kısmi olabilir. İlk dönem, alış fiyatlarından (başlangıç sermayesi) hesaplanır.</p>
+  </section>
+
+  {% set f = v.faktor %}
+  <section class="mp-kart">
+    <div class="mp-kart-ust">
+      <span class="mp-baslik">Portföy Getirisi Faktör Analizi</span>
+      <span class="ts">Faktör katkıları ya da VT'ye göre eğilim</span>
+    </div>
+    {% if f %}
+    <p class="ts">
+      Deneysel, bilgilendirme amaçlıdır; yatırım tavsiyesi değildir. Her gün,
+      portföyün bir önceki günkü ağırlıklarıyla son {{ f.pencere }} işlem gününün
+      getirileri faktör getirilerine regresyonla (OLS) açıklanır. Günlük katkı =
+      faktör betası × o günün faktör getirisi.
+    </p>
+    <div class="mp-stats">
+      <div class="mp-stat"><div class="mp-stat-k">Toplam getiri</div><div class="mp-stat-v {{ f.toplam_getiri | renk }}">{{ f.toplam_getiri | yuzde(2) }}</div></div>
+      <div class="mp-stat"><div class="mp-stat-k">Faktör getirisi</div><div class="mp-stat-v {{ f.faktor_getiri | renk }}">{{ f.faktor_getiri | yuzde(2) }}</div></div>
+      <div class="mp-stat"><div class="mp-stat-k">Artık (alfa)</div><div class="mp-stat-v {{ f.alfa | renk }}">{{ f.alfa | yuzde(2) }}</div></div>
+      <div class="mp-stat"><div class="mp-stat-k">R²</div><div class="mp-stat-v">{{ f.r2 | yuzde(1, false) }}</div></div>
+      <div class="mp-stat"><div class="mp-stat-k">Model</div><div class="mp-stat-v">Piyasa + Stil + Bölge + Sektör</div></div>
+      <div class="mp-stat"><div class="mp-stat-k">Yöntem</div><div class="mp-stat-v">{{ f.pencere }} günlük OLS</div></div>
+      <div class="mp-stat"><div class="mp-stat-k">Gözlem / Dönem</div><div class="mp-stat-v">{{ f.gozlem }} gün · {{ f.donem[0] }} – {{ f.donem[1] }}</div></div>
+      <div class="mp-stat"><div class="mp-stat-k">Referans</div><div class="mp-stat-v">VT</div></div>
+    </div>
+    <div class="mp-toggle">
+      <span class="ts">FAKTÖR ÖLÇÜSÜ</span>
+      <button type="button" class="btn-sm" data-mod="katki">Faktör katkısı</button>
+      <button type="button" class="btn-sm btn-sm-ghost" data-mod="egilim">VT'ye göre eğilim</button>
+    </div>
+    <div class="mp-alt-baslik" id="faktor-baslik"></div>
+    <div class="mp-bar-grid" id="faktor-barlar"></div>
+    <p class="ts" id="faktor-not"></p>
+    {% else %}
+    <p class="ts">Faktör analizi için yeterli veri yok.</p>
+    {% endif %}
+  </section>
+
+  <section class="mp-kart">
+    <div class="mp-kart-ust"><span class="mp-baslik">Pozisyonlar</span></div>
+    <div class="table">
+      <table class="mp-poz">
+        <thead>
+          <tr>
+            <th>Ticker</th><th>Varlık</th><th class="sag">Ağırlık</th><th class="sag">Değer</th>
+            <th class="sag">Alış</th><th class="sag">Son</th><th class="sag">Getiri (USD)</th><th class="sag">Temettü</th>
+            <th class="sag">β</th><th class="sag">Δ</th><th class="sag">↑Δ</th><th class="sag">↓Δ</th><th class="sag">2Y Δ</th><th class="sag">6A Getiri</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for yon, baslik in [("long", "Long"), ("short", "Short")] %}
+            {% set satirlar = v.pozisyonlar | selectattr("yon", "equalto", yon) | list %}
+            {% if satirlar %}
+            <tr class="mp-grup"><td colspan="14">{{ baslik }}</td></tr>
+            {% for p in satirlar %}
+            <tr>
+              <td><b>{{ p.ticker }}</b></td>
+              <td>{{ p.ad }}{% if p.fon %} <span class="mp-etiket">fon</span>{% endif %}</td>
+              <td class="sag">{{ p.agirlik | sayi(2) }}%</td>
+              <td class="sag">{{ p.deger_usd | dolar }}</td>
+              <td class="sag">{{ p.alis_fiyati | sayi(2) }}{% if p.para == "TRY" %} ₺{% endif %}</td>
+              <td class="sag">{{ p.son_fiyat | sayi(2) }}{% if p.para == "TRY" %} ₺{% endif %}</td>
+              <td class="sag {{ p.getiri_usd | renk }}">{{ p.getiri_usd | yuzde(2) }}</td>
+              <td class="sag">{% if p.temettu_usd %}{{ p.temettu_usd | dolar(2) }}{% else %}—{% endif %}</td>
+              <td class="sag">{{ p.beta | sayi(2) }}</td>
+              <td class="sag {{ p.delta | renk }}">{{ p.delta | sayi(2) }}</td>
+              <td class="sag {{ p.delta_yukari | renk }}">{{ p.delta_yukari | sayi(2) }}</td>
+              <td class="sag {{ p.delta_asagi | renk }}">{{ p.delta_asagi | sayi(2) }}</td>
+              <td class="sag {{ p.delta_2y | renk }}">{{ p.delta_2y | sayi(2) }}</td>
+              <td class="sag {{ p.getiri_6a | renk }}">{{ p.getiri_6a | yuzde }}</td>
+            </tr>
+            {% endfor %}
+            {% endif %}
+          {% endfor %}
+          <tr class="mp-grup"><td colspan="14">Nakit</td></tr>
+          <tr>
+            <td><b>CASH</b></td>
+            <td>Nakit{% if o.teminat %} (short teminatı {{ o.teminat | dolar }} dahil){% endif %}</td>
+            <td class="sag">{{ o.nakit_agirlik | sayi(2) }}%</td>
+            <td class="sag">{{ o.nakit | dolar }}</td>
+            <td></td><td></td><td></td><td></td>
+            <td class="sag">0.00</td><td class="sag">0.00</td><td class="sag">0.00</td><td class="sag">0.00</td><td class="sag">0.00</td><td class="sag">—</td>
+          </tr>
+          {% set t = v.toplam %}
+          <tr class="mp-toplam">
+            <td>Toplam</td><td></td>
+            <td class="sag">{{ t.agirlik | sayi(2) }}%</td>
+            <td class="sag">{{ t.deger_usd | dolar }}</td>
+            <td></td><td></td>
+            <td class="sag {{ o.toplam_getiri | renk }}">{{ o.toplam_getiri | yuzde(2) }}</td>
+            <td class="sag">{% if t.temettu_usd %}{{ t.temettu_usd | dolar(2) }}{% else %}—{% endif %}</td>
+            <td></td>
+            <td class="sag {{ t.delta | renk }}">{{ t.delta | sayi(2) }}</td>
+            <td class="sag {{ t.delta_yukari | renk }}">{{ t.delta_yukari | sayi(2) }}</td>
+            <td class="sag {{ t.delta_asagi | renk }}">{{ t.delta_asagi | sayi(2) }}</td>
+            <td class="sag {{ t.delta_2y | renk }}">{{ t.delta_2y | sayi(2) }}</td>
+            <td class="sag {{ t.getiri_6a | renk }}">{{ t.getiri_6a | yuzde }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="ts">
+      β: son 1 yılın günlük USD getirileriyle VT'ye göre beta. Δ = ağırlık × β (short'ta ağırlık negatif).
+      ↑Δ / ↓Δ: yalnız VT'nin yükseldiği / düştüğü günlerdeki betayla. 2Y Δ: 2 yıllık betayla.
+      6A Getiri: son 6 ayın USD getirisi (toplam satırı mevcut ağırlıklarla).
+      TL hisseler USDTRY kuruyla dolara çevrilir. Getiri (USD): maliyete göre, temettü hariç.
+      Short'ta getiri, fiyat düştükçe pozitiftir.
+    </p>
+  </section>
+
+  <section class="mp-kart">
+    <div class="mp-kart-ust"><span class="mp-baslik">Temettüler</span></div>
+    {% if v.temettuler %}
+    <div class="table">
+      <table>
+        <thead><tr><th>Hak düşüm</th><th>Ticker</th><th class="sag">Hisse başı</th><th class="sag">Pay</th><th class="sag">Tutar (USD)</th></tr></thead>
+        <tbody>
+          {% for d in v.temettuler %}
+          <tr>
+            <td>{{ d.tarih }}</td><td>{{ d.ticker }}</td>
+            <td class="sag">{{ d.hisse_basi | sayi(4) }} {{ "₺" if d.para == "TRY" else "$" }}</td>
+            <td class="sag">{{ d.pay | sayi(2) }}</td>
+            <td class="sag {{ d.tutar_usd | renk }}">{{ d.tutar_usd | dolar(2) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="ts">Başlangıçtan bu yana hak düşümü olan temettü yok. Temettüler hak düşüm gününde nakde eklenir; short pozisyonun temettüsü nakitten düşülür.</p>
+    {% endif %}
+  </section>
+
+  <section class="mp-kart">
+    <div class="mp-kart-ust"><span class="mp-baslik">İşlemler</span></div>
+    <div class="table">
+      <table>
+        <thead><tr><th>Tarih</th><th>Ticker</th><th>İşlem</th><th class="sag">Fiyat</th><th class="sag">Tutar</th><th class="sag">Büyüklük</th></tr></thead>
+        <tbody>
+          {% for a in v.islemler %}
+          <tr>
+            <td>{{ a.tarih }}</td><td>{{ a.ticker }}</td>
+            <td class="{{ 'neg' if a.tur in ('SHORT', 'FON SATIŞ') else 'poz' }}">{{ a.tur }}</td>
+            <td class="sag">{{ a.fiyat | sayi(2) }} {{ "₺" if a.para == "TRY" else "$" }}</td>
+            <td class="sag">{{ a.tutar_usd | dolar }}</td>
+            <td class="sag">{{ a.agirlik | sayi(2) }}%</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="ts">
+      Kalan para {{ v.fon }} (TIPS ETF) fonunda tutulur; yeni bir long alımın parası bu fondan,
+      alım günü kapanış fiyatından satılarak karşılanır. Short satıştan gelen para nakitte teminat olarak bekler.
+      Büyüklük, işlem günündeki portföy değerine (bir önceki kapanış) oranıdır. Fon alımı/satışı kapanış fiyatından yapılır.
+    </p>
+  </section>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script>
+    const mp = {{ v | tojson }};
+
+    // portfoy degeri + zirveden dusus
+    (function () {
+      const etiketler = [mp.baslangic_tarihi + ' (alış)'].concat(mp.seri.map(r => r.tarih));
+      const degerler = [mp.baslangic_sermaye].concat(mp.seri.map(r => r.deger));
+      new Chart(document.getElementById('deger-chart'), {
+        type: 'line',
+        data: {
+          labels: etiketler,
+          datasets: [{
+            label: 'Portföy değeri (USD)', data: degerler,
+            borderColor: '#4fd1c5', backgroundColor: 'rgba(79,209,197,0.12)', fill: true,
+            pointRadius: degerler.length < 40 ? 3 : 0, borderWidth: 2, tension: 0.1,
+          }],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          scales: {
+            x: { ticks: { color: '#8a90a2', maxTicksLimit: 10 }, grid: { color: '#232838' } },
+            y: { ticks: { color: '#8a90a2', callback: v => '$' + v.toLocaleString('en-US') }, grid: { color: '#232838' } },
+          },
+          plugins: { legend: { labels: { color: '#e6e8ee' } } },
+        },
+      });
+    })();
+
+    // faktor barlari
+    (function () {
+      const f = mp.faktor;
+      if (!f) return;
+      const kutu = document.getElementById('faktor-barlar');
+      const baslik = document.getElementById('faktor-baslik');
+      const not = document.getElementById('faktor-not');
+      const butonlar = document.querySelectorAll('.mp-toggle button');
+
+      function ciz(mod) {
+        const satirlar = f.faktorler
+          .map(s => ({ ad: s.ad, d: mod === 'katki' ? s.katki : s.egilim }))
+          .sort((a, b) => Math.abs(b.d) - Math.abs(a.d))
+          .slice(0, 12);
+        const enBuyuk = Math.max(...satirlar.map(s => Math.abs(s.d)), 1e-9);
+        // ekran goruntusundeki gibi: 1. sol, 2. sag, 3. sol...
+        const sol = satirlar.filter((_, i) => i % 2 === 0), sag = satirlar.filter((_, i) => i % 2 === 1);
+        const bicim = d => {
+          const m = Math.abs(d) < 0.005 ? '0.00' : (d > 0 ? '+' : '') + d.toFixed(2);
+          return mod === 'katki' ? m + '%' : m;
+        };
+        const sutun = liste => '<div>' + liste.map(s => `
+          <div class="mp-bar">
+            <div class="mp-bar-ust"><span>${s.ad}</span><span class="${s.d >= 0 ? 'mavi' : 'neg'}">${bicim(s.d)}</span></div>
+            <div class="mp-bar-iz"><div class="mp-bar-dolu ${s.d >= 0 ? 'mavi-bg' : 'kirmizi-bg'}" style="width:${(Math.abs(s.d) / enBuyuk * 100).toFixed(1)}%"></div></div>
+          </div>`).join('') + '</div>';
+        kutu.innerHTML = sutun(sol) + sutun(sag);
+        baslik.textContent = mod === 'katki' ? 'En büyük mutlak faktör katkıları' : "VT'ye göre en büyük eğilimler (beta farkı)";
+        not.textContent = mod === 'katki'
+          ? 'Mutlak yüzde puan etkisine göre en büyük 12 katkı. Barlar gösterilen en büyük değere göre ölçeklenir; katkılar beta değildir.'
+          : "Portföyün faktör betası eksi VT'nin betası (VT'nin piyasa betası 1, diğerleri 0). Negatif piyasa eğilimi, portföyün VT'den daha az piyasa riski taşıdığını gösterir.";
+        butonlar.forEach(b => b.classList.toggle('btn-sm-ghost', b.dataset.mod !== mod));
+      }
+      butonlar.forEach(b => b.addEventListener('click', () => ciz(b.dataset.mod)));
+      ciz('katki');
+    })();
+  </script>
+  {% else %}
+    <p class="ts">Model portföy için henüz veri hesaplanmadı. Scheduler çalıştığında burası dolacak (saatte bir).</p>
+  {% endif %}
+{% endblock %}

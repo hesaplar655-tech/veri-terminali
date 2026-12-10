@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Model Portföy - Veri Terminali{% endblock %}
+{% block content %}
+  <p><a href="{{ url_for('panel') }}">&larr; panel</a></p>
+  <div class="bolum-grid">
+    <a class="card bolum-card" href="{{ url_for('model_portfoy_performans') }}">
+      <div class="bolum-title">Portföy Performansı</div>
+      <div class="ts">Pozisyonlar, takvim getirileri, zirveden düşüş, faktör analizi</div>
+      {% if record %}
+        <div class="mp-bolum-deger {{ record.veri.ozet.toplam_getiri | renk }}">{{ record.veri.ozet.toplam_getiri | yuzde(2) }}</div>
+      {% endif %}
+    </a>
+    <a class="card bolum-card" href="{{ url_for('model_portfoy_karsilastirma') }}">
+      <div class="bolum-title">Getiri Karşılaştırması</div>
+      <div class="ts">Portföy, S&amp;P 500, Nasdaq 100, altın, BIST 100 (TL / USD)</div>
+    </a>
+  </div>
+{% endblock %}

@@ -1,6 +1,6 @@
 from datetime import datetime, timezone, timedelta
 
-from flask import Flask, abort, render_template
+from flask import Flask, abort, redirect, render_template, url_for
 
 from sources import SOURCES
 import storage
@@ -10,6 +10,7 @@ app = Flask(__name__)
 SOURCES_BY_KEY = {s.key: s for s in SOURCES}
 
 GIRIS_KAYNAK_KEY = "ekonomik_takvim"
+MODEL_PORTFOY_KEY = "model_portfoy"
 GUN_ADLARI = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
 AY_ADLARI = [
     "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
@@ -57,7 +58,7 @@ def panel():
 def piyasa_gostergeleri():
     gruplar = {}
     for source in SOURCES:
-        if source.key == GIRIS_KAYNAK_KEY:
+        if source.key in (GIRIS_KAYNAK_KEY, MODEL_PORTFOY_KEY):
             continue
         record = storage.load(source.key)
         gruplar.setdefault(source.group, []).append({
@@ -72,6 +73,57 @@ def piyasa_gostergeleri():
 def sirket_analizleri():
     # Henuz icerik yok - ileride sirket analizi kartlari buraya eklenecek.
     return render_template("sirket_analizleri.html")
+
+
+@app.route("/panel/model-portfoy")
+def model_portfoy():
+    record = storage.load(MODEL_PORTFOY_KEY)
+    return render_template("model_portfoy.html", record=record)
+
+
+@app.route("/panel/model-portfoy/performans")
+def model_portfoy_performans():
+    record = storage.load(MODEL_PORTFOY_KEY)
+    return render_template("model_portfoy_performans.html", record=record)
+
+
+@app.route("/panel/model-portfoy/karsilastirma")
+def model_portfoy_karsilastirma():
+    record = storage.load(MODEL_PORTFOY_KEY)
+    return render_template("model_portfoy_karsilastirma.html", record=record)
+
+
+@app.template_filter("yuzde")
+def yuzde_filtre(v, nd=1, isaret=True):
+    """12.345 -> '+12.3%'; None -> '—'."""
+    if v is None:
+        return "—"
+    if round(v, nd) == 0:
+        return f"{0:.{nd}f}%"
+    return (f"{v:+.{nd}f}" if isaret else f"{v:.{nd}f}") + "%"
+
+
+@app.template_filter("dolar")
+def dolar_filtre(v, nd=0):
+    if v is None:
+        return "—"
+    return ("-" if v < 0 else "") + f"${abs(v):,.{nd}f}"
+
+
+@app.template_filter("sayi")
+def sayi_filtre(v, nd=2, isaret=False):
+    if v is None:
+        return "—"
+    if round(v, nd) == 0:
+        v = 0.0
+    return f"{v:+.{nd}f}" if isaret else f"{v:,.{nd}f}"
+
+
+@app.template_filter("renk")
+def renk_filtre(v):
+    if v is None or v == 0:
+        return ""
+    return "poz" if v > 0 else "neg"
 
 
 CUSTOM_TEMPLATES = {
@@ -96,6 +148,8 @@ CUSTOM_TEMPLATES = {
 
 @app.route("/sayfa/<key>")
 def page(key):
+    if key == MODEL_PORTFOY_KEY:
+        return redirect(url_for("model_portfoy_performans"))
     source = SOURCES_BY_KEY.get(key)
     if source is None:
         abort(404)
