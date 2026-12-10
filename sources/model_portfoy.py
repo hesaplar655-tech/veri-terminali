@@ -55,7 +55,7 @@ FON = dict(ticker="SCHP", borsa="AMEX", yahoo="SCHP", para="USD",
 
 ALIMLAR = [
     dict(ticker="OMSE", borsa="NASDAQ", yahoo="OMSE", para="USD",
-         ad="OMS Energy Technologies Inc.", tarih="2026-12-08", fiyat=4.31, agirlik=0.025),
+         ad="OMS Energy Technologies Inc.", tarih="2026-12-08", fiyat=4.31, agirlik=0.03),
     dict(ticker="BIMAS", borsa="BIST", yahoo="BIMAS.IS", para="TRY",
          ad="BİM Birleşik Mağazalar", tarih="2026-12-08", fiyat=369.50, agirlik=0.04),
     dict(ticker="TABGD", borsa="BIST", yahoo="TABGD.IS", para="TRY",
