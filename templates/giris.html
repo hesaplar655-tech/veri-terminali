@@ -11,6 +11,11 @@
   </div>
 
   <h2>Gecen Hafta - Onumuzdeki Hafta - Ekonomik Takvim</h2>
+  <!-- Takvim katli acilir: bugunden baslayan bir pencere gosterilir, alti
+       gradyanla solar; "Genislet" ile tamami acilir. Boylece Devam Et
+       butonuna asagiya kadar inmeden ulasilir. -->
+  <div class="takvim-kutu" id="takvim-kutu">
+  <div class="takvim-ic" id="takvim-ic">
   {% for tarih, olaylar in gunler %}
     <div class="takvim-gun {% if tarih == bugun_iso %}bugun{% endif %}">
       <div class="takvim-gun-baslik">{{ tarih }}{% if tarih == bugun_iso %} - bugun{% endif %}</div>
@@ -43,8 +48,60 @@
       {% endif %}
     </div>
   {% endfor %}
+  </div>
+  </div>
+  <div class="takvim-genislet-wrap">
+    <button type="button" class="btn-sm btn-sm-ghost" id="takvim-genislet" hidden>Genişlet &#9662;</button>
+  </div>
 
   <div class="devam-et-wrap">
     <a class="btn-devam" href="{{ url_for('panel') }}">Devam Et &rarr;</a>
   </div>
+
+  <script>
+    (function () {
+      const kutu = document.getElementById('takvim-kutu');
+      const ic = document.getElementById('takvim-ic');
+      const btn = document.getElementById('takvim-genislet');
+      const bugun = ic.querySelector('.takvim-gun.bugun');
+
+      function bugunePencere() {
+        // katli pencere bugunun basligindan baslasin; once gecen gunler ustte gizli
+        ic.scrollTop = bugun ? Math.max(0, bugun.offsetTop - 40) : 0;
+        kutu.classList.toggle('ust-gizli', ic.scrollTop > 0);
+      }
+
+      function katla() {
+        kutu.classList.add('katli');
+        bugunePencere();
+        btn.innerHTML = 'Genişlet &#9662;';
+      }
+
+      function ac() {
+        const ref = bugun || ic;
+        const once = ref.getBoundingClientRect().top;
+        kutu.classList.remove('katli', 'ust-gizli');
+        ic.scrollTop = 0;
+        // bugunun basligi ekranda ayni yerde kalsin
+        window.scrollBy(0, ref.getBoundingClientRect().top - once);
+        btn.innerHTML = 'Daralt &#9652;';
+      }
+
+      katla();
+      // icerik pencereye zaten sigiyorsa katlamaya gerek yok
+      if (ic.scrollHeight <= ic.clientHeight + 8 && !kutu.classList.contains('ust-gizli')) {
+        kutu.classList.remove('katli');
+        return;
+      }
+      btn.hidden = false;
+      btn.addEventListener('click', () => {
+        if (kutu.classList.contains('katli')) {
+          ac();
+        } else {
+          katla();
+          kutu.scrollIntoView({ block: 'nearest' });
+        }
+      });
+    })();
+  </script>
 {% endblock %}
