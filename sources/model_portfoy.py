@@ -9,7 +9,8 @@ Kurallar
   kapanisiyla (FX_IDC:USDTRY) dolara cevrilir.
 - ALIMLAR'daki her alimin tutari = agirlik x portfoyun alim gunundeki degeri
   (bir onceki kapanis; ilk gun icin baslangic sermayesi).
-- Ilk gun hisseler alindiktan sonra kalan paranin tamami FON'a (TIPS ETF)
+- Ilk gun hisseler alindiktan sonra kalan paranin tamami FON'a (kisa vadeli hazine bonosu ETF'i;
+  fiyati neredeyse sabit, getirisini aylik temettuyle oder)
   o gunun kapanis fiyatindan yatirilir.
 - Sonraki her alimin parasi FON'dan cikarilir: alim gunu kapanis fiyatindan
   o tutar kadar FON payi satilmis sayilir; kalan FON uzerinden devam edilir.
@@ -50,8 +51,8 @@ N_BARS = 1100  # ~4 yil: 3Y karsilastirma ve 2Y beta icin yeterli
 BASLANGIC_TARIHI = "2026-12-08"
 BASLANGIC_SERMAYE = 100_000.0
 
-FON = dict(ticker="SCHP", borsa="AMEX", yahoo="SCHP", para="USD",
-           ad="Schwab U.S. TIPS ETF")
+FON = dict(ticker="SGOV", borsa="NYSE", yahoo="SGOV", para="USD",
+           ad="iShares 0-3 Month Treasury Bond ETF")
 
 ALIMLAR = [
     dict(ticker="OMSE", borsa="NASDAQ", yahoo="OMSE", para="USD",

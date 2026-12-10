@@ -253,7 +253,7 @@ always-on task olarak `scheduler.py` calisiyor)
     BIST 100 TL/USD getiri grafigi ve donem tablosu). Veri
     `sources/model_portfoy.py` (saatte bir). Pozisyonlar dosyanin basindaki
     `ALIMLAR` listesinde: yeni bir alim/short icin bir satir eklemek yeterli.
-    Kalan para SCHP (TIPS ETF) fonunda durur; yeni long alimlarin parasi
+    Kalan para SGOV (0-3 ay hazine bonosu ETF'i, aylik temettu) fonunda durur; yeni long alimlarin parasi
     fondan cikarilir, short satis parasi nakitte teminat olarak bekler.
     Temettuler Yahoo Finance'ten, hak dusum gununde nakde eklenir.
     Kurallarin tamami dosyanin docstring'inde.
