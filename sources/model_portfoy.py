@@ -32,7 +32,10 @@ Kurallar
   kapanis tasinir.
 
 Yeni bir hisse alindiginda (ya da short acildiginda) ALIMLAR'a bir satir
-eklemek yeterli. Pozisyon kapatma (satis / short kapatma) henuz yok.
+eklemek yeterli. Var olan bir pozisyona ekleme icin agirlik yerine
+hedef_agirlik verilir: alim tutari = hedef_agirlik x portfoy degeri - pozisyonun
+alim fiyatindan degeri (yani ekleme sonrasi pozisyon hedef agirliga cikar).
+Tablodaki alis fiyati, eklemelerle agirlikli ortalama maliyettir. Pozisyon kapatma (satis / short kapatma) henuz yok.
 """
 import logging
 import time
@@ -60,7 +63,9 @@ ALIMLAR = [
     dict(ticker="BIMAS", borsa="BIST", yahoo="BIMAS.IS", para="TRY",
          ad="BİM Birleşik Mağazalar", tarih="2026-12-08", fiyat=369.50, agirlik=0.05),
     dict(ticker="TABGD", borsa="BIST", yahoo="TABGD.IS", para="TRY",
-         ad="TAB Gıda Sanayi ve Ticaret", tarih="2026-12-08", fiyat=172.9, agirlik=0.05),
+         ad="TAB Gıda Sanayi ve Ticaret", tarih="2026-12-08", fiyat=172.9, agirlik=0.04),
+    dict(ticker="TABGD", borsa="BIST", yahoo="TABGD.IS", para="TRY",  # ekleme: %5'e tamamla
+         ad="TAB Gıda Sanayi ve Ticaret", tarih="2026-12-11", fiyat=166.0, hedef_agirlik=0.05),
     dict(ticker="TLT", borsa="NASDAQ", yahoo="TLT", para="USD",
          ad="iShares 20+ Year Treasury Bond ETF", tarih="2026-12-08", fiyat=80.61, agirlik=0.05),
     dict(ticker="IGV", borsa="CBOE", yahoo="IGV", para="USD", yon="short",
@@ -248,6 +253,8 @@ def fetch():
 
     pay = {t: 0.0 for t in varliklar}
     maliyet = {t: 0.0 for t in varliklar}
+    maliyet_yerel = {t: 0.0 for t in varliklar}  # yerel para birimiyle, ortalama alis fiyati icin
+    giris_fiyati = {}  # ilk alimin fiyati (yerel para birimi)
     temettu_toplam = {t: 0.0 for t in varliklar}
     ilk_alim = {}
     nakit = BASLANGIC_SERMAYE
@@ -282,7 +289,10 @@ def fetch():
             _, bolunme = olaylar[t]
             carpan = float(np.prod([r for g, r in bolunme.items() if g > d] or [1.0]))
             fiyat_usd = a["fiyat"] / (kur[d] if a["para"] == "TRY" else 1.0) / carpan
-            tutar = a["agirlik"] * onceki_deger
+            if "hedef_agirlik" in a:
+                tutar = max(0.0, a["hedef_agirlik"] * onceki_deger - pay[t] * fiyat_usd)
+            else:
+                tutar = a["agirlik"] * onceki_deger
             if a.get("yon", "long") == "short":
                 pay[t] -= tutar / fiyat_usd
                 maliyet[t] -= tutar
@@ -304,8 +314,10 @@ def fetch():
             nakit -= tutar
             pay[t] += tutar / fiyat_usd
             maliyet[t] += tutar
+            maliyet_yerel[t] += tutar / fiyat_usd * (a["fiyat"] / carpan)
+            islem(d, t, "LONG EKLEME" if t in ilk_alim else "LONG", a["fiyat"], a["para"], tutar)
+            giris_fiyati.setdefault(t, a["fiyat"] / carpan)
             ilk_alim.setdefault(t, d)
-            islem(d, t, "LONG", a["fiyat"], a["para"], tutar)
 
         if d == gunler[0]:
             # ilk gun: kalan tum nakit (short teminati haric) fona, kapanistan
@@ -353,7 +365,11 @@ def fetch():
             "agirlik": _yuzde(pay[t] * usd[t][son] / toplam_son),
             "deger_usd": round(float(pay[t] * usd[t][son]), 2),
             "maliyet_usd": round(maliyet[t], 2),
-            "alis_fiyati": a.get("fiyat") if t != fon_t else round(float(yerel[t][ilk_alim[t]]), 4),
+            "giris_fiyati": round(float(yerel[t][ilk_alim[t]]) if t == fon_t
+                                  else giris_fiyati.get(t, a.get("fiyat")), 4),
+            "alis_fiyati": (round(float(yerel[t][ilk_alim[t]]), 4) if t == fon_t
+                            else round(maliyet_yerel[t] / pay[t], 4) if maliyet_yerel[t]
+                            else a.get("fiyat")),
             "son_fiyat": round(float(yerel[t][son]), 4),
             "getiri_usd": _yuzde((pay[t] * usd[t][son] - maliyet[t]) / abs(maliyet[t])),
             "temettu_usd": round(temettu_toplam[t], 2),
