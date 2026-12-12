@@ -58,13 +58,15 @@ ALIMLAR = [
     dict(ticker="OMSE", borsa="NASDAQ", yahoo="OMSE", para="USD",
          ad="OMS Energy Technologies Inc.", tarih="2026-12-08", fiyat=4.31, agirlik=0.03),
     dict(ticker="BIMAS", borsa="BIST", yahoo="BIMAS.IS", para="TRY",
-         ad="BİM Birleşik Mağazalar", tarih="2026-12-08", fiyat=369.50, agirlik=0.04),
+         ad="BİM Birleşik Mağazalar", tarih="2026-12-08", fiyat=369.50, agirlik=0.05),
     dict(ticker="TABGD", borsa="BIST", yahoo="TABGD.IS", para="TRY",
-         ad="TAB Gıda Sanayi ve Ticaret", tarih="2026-12-08", fiyat=172.9, agirlik=0.04),
+         ad="TAB Gıda Sanayi ve Ticaret", tarih="2026-12-08", fiyat=172.9, agirlik=0.05),
     dict(ticker="TLT", borsa="NASDAQ", yahoo="TLT", para="USD",
          ad="iShares 20+ Year Treasury Bond ETF", tarih="2026-12-08", fiyat=80.61, agirlik=0.05),
     dict(ticker="IGV", borsa="CBOE", yahoo="IGV", para="USD", yon="short",
          ad="iShares Expanded Tech-Software Sector ETF", tarih="2026-12-08", fiyat=101.0, agirlik=0.02),
+    dict(ticker="AKGRT", borsa="BIST", yahoo="AKGRT.IS", para="TRY",
+         ad="Aksigorta", tarih="2026-12-11", fiyat=4.08, agirlik=0.03),
 ]
 
 BETA_REFERANS = ("VT", "AMEX")  # pozisyon betalari ve faktor egilimi icin
