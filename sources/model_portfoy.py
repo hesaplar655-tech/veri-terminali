@@ -365,6 +365,7 @@ def fetch():
             "agirlik": _yuzde(pay[t] * usd[t][son] / toplam_son),
             "deger_usd": round(float(pay[t] * usd[t][son]), 2),
             "maliyet_usd": round(maliyet[t], 2),
+            "acilis_tarihi": ilk_alim[t].date().isoformat(),
             "giris_fiyati": round(float(yerel[t][ilk_alim[t]]) if t == fon_t
                                   else giris_fiyati.get(t, a.get("fiyat")), 4),
             "alis_fiyati": (round(float(yerel[t][ilk_alim[t]]), 4) if t == fon_t
