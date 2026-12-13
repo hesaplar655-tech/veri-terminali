@@ -9,12 +9,10 @@ Kurallar
   kapanisiyla (FX_IDC:USDTRY) dolara cevrilir.
 - ALIMLAR'daki her alimin tutari = agirlik x portfoyun alim gunundeki degeri
   (bir onceki kapanis; ilk gun icin baslangic sermayesi).
-- Ilk gun hisseler alindiktan sonra kalan paranin tamami FON'a (kisa vadeli hazine bonosu ETF'i;
-  fiyati neredeyse sabit, getirisini aylik temettuyle oder)
-  o gunun kapanis fiyatindan yatirilir.
-- Sonraki her alimin parasi FON'dan cikarilir: alim gunu kapanis fiyatindan
-  o tutar kadar FON payi satilmis sayilir; kalan FON uzerinden devam edilir.
-  FON yetmezse eksik kisim nakitten dusulur.
+- Hisseler alindiktan sonra kalan para nakitte (USD, faizsiz) durur; sonraki
+  her alimin parasi nakitten dusulur. Istenirse FON'a bir ETF verilebilir:
+  o zaman ilk gun kalan nakit (short teminati haric) kapanistan FON'a yatirilir
+  ve sonraki alimlar FON payi satilarak karsilanir (yetmezse nakitten).
 - Temettuler (Yahoo Finance) hak dusum gununde, o gun elde tutulan pay
   sayisi x hisse basi temettu olarak nakde eklenir (yeniden yatirilmaz).
   TL temettuler o gunun kuruyla dolara cevrilir. Hak dusum gunu alim
@@ -23,8 +21,8 @@ Kurallar
   geriye donuk duzeltilir; alimdan sonraki bolunmelerde alim fiyati ayni
   oranda duzeltilir, boylece pay x fiyat dogru kalir.
 - Short pozisyonlar (yon="short"): tutar = agirlik x portfoy degeri kadar
-  pay acigi satilir; satistan gelen para nakitte teminat olarak durur (fona
-  yatirilmaz, fondan da para cekilmez). Pozisyon degeri negatiftir (borc);
+  pay acigi satilir; satistan gelen para nakitte teminat olarak durur (varsa
+  fona yatirilmaz, fondan da para cekilmez). Pozisyon degeri negatiftir (borc);
   fiyat dustukce portfoy kazanir. Short'taki hissenin temettusu portfoyden
   odenir (hak dusum gununde nakitten dusulur).
 - Getiriler zaman agirlikli; dis para giris/cikisi olmadigi icin portfoy
@@ -54,8 +52,10 @@ N_BARS = 1100  # ~4 yil: 3Y karsilastirma ve 2Y beta icin yeterli
 BASLANGIC_TARIHI = "2026-12-08"
 BASLANGIC_SERMAYE = 100_000.0
 
-FON = dict(ticker="SGOV", borsa="NYSE", yahoo="SGOV", para="USD",
-           ad="iShares 0-3 Month Treasury Bond ETF")
+# Kalan paranin tutuldugu ETF; None = duz nakit (faizsiz). Ornek:
+# FON = dict(ticker="SGOV", borsa="NYSE", yahoo="SGOV", para="USD",
+#            ad="iShares 0-3 Month Treasury Bond ETF")
+FON = None
 
 ALIMLAR = [
     dict(ticker="OMSE", borsa="NASDAQ", yahoo="OMSE", para="USD",
@@ -219,7 +219,8 @@ def fetch():
 
     # --- pozisyon fiyatlari (USD)
     varliklar = {a["ticker"]: a for a in ALIMLAR}
-    varliklar[FON["ticker"]] = FON
+    if FON:
+        varliklar[FON["ticker"]] = FON
     usdtry = tv.gunluk("USDTRY", "FX_IDC")
     if usdtry is None:
         raise RuntimeError("USDTRY cekilemedi")
@@ -269,7 +270,7 @@ def fetch():
                          "fiyat": round(float(fiyat), 4), "para": para,
                          "tutar_usd": round(float(tutar), 2),
                          "agirlik": round(float(tutar) / onceki_deger * 100, 2)})
-    fon_t = FON["ticker"]
+    fon_t = FON["ticker"] if FON else None
 
     for d in gunler:
         # temettuler: hak dusum gunu d'de, onceki kapanista elde tutulan paylar
@@ -303,7 +304,7 @@ def fetch():
                 ilk_alim.setdefault(t, d)
                 islem(d, t, "SHORT", a["fiyat"], a["para"], tutar)
                 continue
-            if d != gunler[0] or pay[fon_t] > 0:
+            if fon_t and (d != gunler[0] or pay[fon_t] > 0):
                 # parayi fondan cikar (kapanistan sat), yetmezse nakitten
                 fon_fiyat = usd[fon_t][d]
                 satilan = min(pay[fon_t], tutar / fon_fiyat)
@@ -321,7 +322,7 @@ def fetch():
             giris_fiyati.setdefault(t, a["fiyat"] / carpan)
             ilk_alim.setdefault(t, d)
 
-        if d == gunler[0]:
+        if d == gunler[0] and fon_t:
             # ilk gun: kalan tum nakit (short teminati haric) fona, kapanistan
             fon_fiyat = usd[fon_t][d]
             yatirilan = nakit - teminat
@@ -415,7 +416,7 @@ def fetch():
         "baslangic_tarihi": BASLANGIC_TARIHI,
         "baslangic_sermaye": BASLANGIC_SERMAYE,
         "son_tarih": seri[-1]["tarih"],
-        "fon": FON["ticker"],
+        "fon": fon_t,
         "ozet": {
             "deger": round(toplam_son, 2),
             "toplam_getiri": _yuzde(toplam_son / BASLANGIC_SERMAYE - 1),
