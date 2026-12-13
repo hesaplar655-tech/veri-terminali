@@ -72,6 +72,8 @@ ALIMLAR = [
          ad="iShares Expanded Tech-Software Sector ETF", tarih="2026-12-08", fiyat=101.0, agirlik=0.02),
     dict(ticker="AKGRT", borsa="BIST", yahoo="AKGRT.IS", para="TRY",
          ad="Aksigorta", tarih="2026-12-11", fiyat=4.08, agirlik=0.03),
+    dict(ticker="KSPI", borsa="NASDAQ", yahoo="KSPI", para="USD",
+         ad="Kaspi.kz", tarih="2026-12-11", fiyat=85.52, agirlik=0.03),
 ]
 
 BETA_REFERANS = ("VT", "AMEX")  # pozisyon betalari ve faktor egilimi icin
