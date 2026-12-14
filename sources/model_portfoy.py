@@ -74,6 +74,8 @@ ALIMLAR = [
          ad="Aksigorta", tarih="2026-12-11", fiyat=4.08, agirlik=0.03),
     dict(ticker="KSPI", borsa="NASDAQ", yahoo="KSPI", para="USD",
          ad="Kaspi.kz", tarih="2026-12-11", fiyat=85.52, agirlik=0.03),
+    dict(ticker="AGESA", borsa="BIST", yahoo="AGESA.IS", para="TRY",
+         ad="Agesa Hayat ve Emeklilik", tarih="2026-12-11", fiyat=199.5, agirlik=0.03),
 ]
 
 BETA_REFERANS = ("VT", "AMEX")  # pozisyon betalari ve faktor egilimi icin
