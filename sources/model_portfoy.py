@@ -240,7 +240,7 @@ def eski_fiyat_onbellegi_olustur():
     tv = _Tv()
     out = {}
     for a in ESKI_ISLEMLER:
-        if not a["cikis"]:
+        if a.get("kar") is None:  # acik ya da piyasa fiyatindan kapanan: canli fiyat
             continue
         anahtar = f'{a["ticker"]}:{a["borsa"]}'
         s = tv.gunluk(a["ticker"], a["borsa"])
@@ -279,7 +279,7 @@ def fetch():
     onbellek = _eski_fiyatlar()
     ham = {}
     for k, a in varliklar.items():
-        s = onbellek.get(f'{a["ticker"]}:{a["borsa"]}') if a.get("cikis") else None
+        s = onbellek.get(f'{a["ticker"]}:{a["borsa"]}') if a.get("kar") is not None else None
         if s is None:
             s = tv.gunluk(a["ticker"], a["borsa"])
         if s is None:
@@ -293,7 +293,7 @@ def fetch():
     usd = {k: (yerel[k] / kur if varliklar[k]["para"] == "TRY" else yerel[k]) for k in ham}
 
     # kapanmis islemlerin kari sabit: temettu/bolunme gerekmez
-    olaylar = {k: (({}, {}) if a.get("cikis") else _yahoo_olaylar(a["yahoo"]))
+    olaylar = {k: (({}, {}) if a.get("kar") is not None else _yahoo_olaylar(a["yahoo"]))
                for k, a in varliklar.items()}
 
     # --- simulasyon
@@ -349,26 +349,32 @@ def fetch():
                     "pay": round(pay[k], 4), "tutar_usd": round(tutar, 2),
                 })
 
-        # kapanan eski islemler (kayitli karla)
+        # kapanan eski islemler: kar kayitliysa o karla, yoksa o gunun kapanisindan
         for a in cikis_gunu.get(d, []):
             k = a["anahtar"]
             if pay[k] == 0:
                 continue
-            oran = a["kar"] / a["tutar"]
+            kar = a["kar"]
+            if kar is None:
+                piyasa = -pay[k] * float(usd[k][d]) if a["yon"] == "short" else pay[k] * float(usd[k][d])
+                kar = a["tutar"] - piyasa if a["yon"] == "short" else piyasa - a["tutar"]
+            oran = kar / a["tutar"]
+            cikis_fiyat = float(yerel[k][d]) if a["kar"] is None else None
+            cikis_para = "USD" if a["para"] == "TRY" else a["para"]
             if a["yon"] == "short":
-                odenen = a["tutar"] - a["kar"]
+                odenen = a["tutar"] - kar
                 nakit -= odenen
                 teminat -= a["tutar"]
-                islem(d, k, "SHORT KAPAMA", a["fiyat"] * (1 - oran), "USD" if a["para"] == "TRY" else a["para"], odenen)
+                islem(d, k, "SHORT KAPAMA", cikis_fiyat or a["fiyat"] * (1 - oran), cikis_para, odenen)
             else:
-                alinan = a["tutar"] + a["kar"]
+                alinan = a["tutar"] + kar
                 nakit += alinan
-                islem(d, k, "SATIŞ", a["fiyat"] * (1 + oran), "USD" if a["para"] == "TRY" else a["para"], alinan)
+                islem(d, k, "SATIŞ", cikis_fiyat or a["fiyat"] * (1 + oran), cikis_para, alinan)
             kapananlar.append({
                 "anahtar": k, "ticker": a["ticker"], "ad": a["ad"], "yon": a["yon"],
                 "acilis": ilk_alim[k].date().isoformat(), "kapanis": d.date().isoformat(),
                 "gun": int((d - ilk_alim[k]).days), "tutar_usd": round(a["tutar"], 2),
-                "kar_usd": round(a["kar"], 2), "getiri": _yuzde(oran),
+                "kar_usd": round(kar, 2), "getiri": _yuzde(oran),
             })
             pay[k] = 0.0
             maliyet[k] = 0.0
@@ -382,8 +388,8 @@ def fetch():
             carpan = 1.0 if a.get("eski") else float(
                 np.prod([r for g, r in bolunme.items() if g > d] or [1.0]))
             islem_para = "USD" if a.get("eski") and a["para"] == "TRY" else a["para"]
-            if a.get("cikis"):
-                # kapanmis eski islem: gunluk yol o gunun kapanisindan izlenir
+            if a.get("kar") is not None:
+                # kari kayitli eski islem: gunluk yol o gunun kapanisindan izlenir
                 fiyat_usd = float(usd[k][d])
             else:
                 fiyat_usd = a["fiyat"] / (kur[d] if a["para"] == "TRY" else 1.0) / carpan

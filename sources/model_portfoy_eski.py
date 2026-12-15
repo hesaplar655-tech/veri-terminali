@@ -11,6 +11,7 @@ Alanlar
 - fiyat: maliyet (pozisyonun islem gordugu para biriminde)
 - cikis: kapanis tarihi; None = pozisyon hala acik
 - kar: kapanan islemin portfoye kazandirdigi USD (short'ta fiyat dusunce +).
+  Kapanan islemde kar None ise cikis gununun kapanis fiyatindan hesaplanir.
   Kapanmis islemlerde kar tablodaki gibi sabittir; gunluk yol fiyatlarla
   tahmin edilir, kapanis gununde kayitli kara esitlenir.
 """
@@ -72,13 +73,15 @@ _HAM = [
     ("KODK", "KODK", "NYSE", "KODK", "Eastman Kodak", S, "2026-04-17", "2026-07-17", 200, 13.16, 84.04),
     ("INTC", "INTC", "NASDAQ", "INTC", "Intel", S, "2026-05-08", "2026-11-05", 600, 116.02, 313.76),
     ("HACKSAW", "HACK", "OMXSTO", "HACK.ST", "Hacksaw AB", S, "2026-10-12", "2026-10-28", 2000, 56.1, 224.39),
-    # --- hala acik
-    ("AESI", "AESI", "NYSE", "AESI", "Atlas Energy Solutions", L, "2026-04-15", None, 400, 12.5, None),
-    ("SPGI", "SPGI", "NYSE", "SPGI", "S&P Global", L, "2026-04-21", None, 600, 423.47, None),
-    ("OMSE", "OMSE", "NASDAQ", "OMSE", "OMS Energy Technologies Inc.", L, "2026-06-09", None, 1500, 4.43, None),
-    ("TLT", "TLT", "NASDAQ", "TLT", "iShares 20+ Year Treasury Bond ETF", L, "2026-07-31", None, 3000, 82.34, None),
+    # --- 15.12.2026'da o gunun kapanisindan kapatilanlar (kar fiyattan hesaplanir)
+    ("AESI", "AESI", "NYSE", "AESI", "Atlas Energy Solutions", L, "2026-04-15", "2026-12-15", 400, 12.5, None),
+    ("SPGI", "SPGI", "NYSE", "SPGI", "S&P Global", L, "2026-04-21", "2026-12-15", 600, 423.47, None),
+    ("NVDA", "NVDA", "NASDAQ", "NVDA", "NVIDIA", L, "2026-11-20", "2026-12-15", 1000, 123.62, None),
+    # --- hala acik (OMSE ve TLT: buyukluk ve maliyet 15.12.2026'da duzeltildi,
+    # basindan beri 1.000 $ / 2.000 $ ve 4.31 / 80.61 maliyetli sayilir)
+    ("OMSE", "OMSE", "NASDAQ", "OMSE", "OMS Energy Technologies Inc.", L, "2026-06-09", None, 1000, 4.31, None),
+    ("TLT", "TLT", "NASDAQ", "TLT", "iShares 20+ Year Treasury Bond ETF", L, "2026-07-31", None, 2000, 80.61, None),
     ("TASK", "TASK", "NASDAQ", "TASK", "TaskUs", L, "2026-08-06", None, 600, 7.9, None),
-    ("NVDA", "NVDA", "NASDAQ", "NVDA", "NVIDIA", L, "2026-11-20", None, 1000, 123.62, None),
     ("ASO", "ASO", "NASDAQ", "ASO", "Academy Sports and Outdoors", S, "2026-04-15", None, 600, 57.99, None),
     ("PBJ", "PBJ", "AMEX", "PBJ", "Invesco Food & Beverage ETF", S, "2026-04-15", None, 600, 49.08, None),
     ("XRT", "XRT", "AMEX", "XRT", "SPDR S&P Retail ETF", S, "2026-04-28", None, 600, 84.8, None),
