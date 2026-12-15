@@ -253,6 +253,12 @@ always-on task olarak `scheduler.py` calisiyor)
     BIST 100 TL/USD getiri grafigi ve donem tablosu). Veri
     `sources/model_portfoy.py` (saatte bir). Pozisyonlar dosyanin basindaki
     `ALIMLAR` listesinde: yeni bir alim/short icin bir satir eklemek yeterli.
+    Portfoy 15.04.2026'da 10.000 $ ile basladi; 08.12.2026'ya kadarki eski
+    islemler (USD tutarli, tarihleri tahmini; kapananlar karlariyla)
+    `sources/model_portfoy_eski.py`'de. Kapanmis islemlerin fiyatlari
+    `sources/model_portfoy_eski_fiyat.json`'da sabit; eski islem listesi
+    degisirse `python -c "from sources import model_portfoy as m; m.eski_fiyat_onbellegi_olustur()"`
+    ile yeniden uretilir.
     Kalan para nakitte (USD, faizsiz) durur; yeni long alimlarin parasi
     nakitten dusulur, short satis parasi nakitte teminat olarak bekler.
     (`FON`'a bir ETF verilirse kalan para o fonda tutulur.)

@@ -19,6 +19,7 @@
     <div class="mp-stat"><div class="mp-stat-k">Long / Short / Net</div><div class="mp-stat-v">{{ o.long_agirlik | sayi(1) }}% / {{ o.short_agirlik | sayi(1) }}% / {{ o.net_agirlik | sayi(1) }}%</div></div>
     <div class="mp-stat"><div class="mp-stat-k">Alınan temettü</div><div class="mp-stat-v">{{ o.temettu_toplam | dolar(2) }}</div></div>
     <div class="mp-stat"><div class="mp-stat-k">Başlangıç</div><div class="mp-stat-v">{{ v.baslangic_tarihi }} · {{ v.baslangic_sermaye | dolar }}</div></div>
+    {% if v.seri and v.seri[-1].brut is defined %}<div class="mp-stat"><div class="mp-stat-k">Brüt pozisyon</div><div class="mp-stat-v">{{ v.seri[-1].brut | sayi(1) }}%</div></div>{% endif %}
   </div>
 
   <section class="mp-kart">
@@ -122,7 +123,7 @@
             <tr>
               <td><b>{{ p.ticker }}</b></td>
               <td>{{ p.ad }}{% if p.fon %} <span class="mp-etiket">fon</span>{% endif %}</td>
-              <td class="mp-tarih">{{ p.acilis_tarihi or "—" }}{% for e in (v.islemler or []) if e.ticker == p.ticker and e.tur == "LONG EKLEME" %}<br><span class="mp-etiket">ekleme {{ e.tarih }}</span>{% endfor %}</td>
+              <td class="mp-tarih">{{ p.acilis_tarihi or "—" }}{% for e in (v.islemler or []) | reverse if (e.anahtar or e.ticker) == (p.anahtar or p.ticker) and e.tur == "LONG EKLEME" %}<br><span class="mp-etiket">ekleme {{ e.tarih }}</span>{% endfor %}</td>
               <td class="sag">{{ p.agirlik | sayi(2) }}%</td>
               <td class="sag">{{ p.deger_usd | dolar }}</td>
               {% set gf = p.giris_fiyati if p.giris_fiyati is defined else p.alis_fiyati %}
@@ -179,8 +180,48 @@
       6A Getiri: son 6 ayın USD getirisi (toplam satırı mevcut ağırlıklarla).
       Açılış: pozisyonun ilk açıldığı gün (varsa ekleme tarihleri altında). Giriş: ilk alım fiyatı; Ort. Maliyet: eklemelerle ağırlıklı ortalama alış fiyatı (yerel para birimi). TL hisseler USDTRY kuruyla dolara çevrilir. Getiri (%) ve Getiri ($): USD cinsinden, maliyete göre, temettü hariç (toplam satırı temettü ve nakit dahil, başlangıç sermayesine göre).
       Short'ta getiri, fiyat düştükçe pozitiftir.
+      {% if v.kapananlar %}15.04 – 08.12.2026 arasında açılan pozisyonların (eski tablo) açılış tarihleri, günlük fiyatlardan tahmin edilmiştir; büyüklükleri USD olarak sabittir.{% endif %}
     </p>
   </section>
+
+  {% if v.kapananlar %}
+  {% set k = v.kapanan_ozet %}
+  <section class="mp-kart">
+    <div class="mp-kart-ust"><span class="mp-baslik">Kapanan İşlemler</span></div>
+    <div class="mp-stats">
+      <div class="mp-stat"><div class="mp-stat-k">Kapanan işlem</div><div class="mp-stat-v">{{ k.adet }}</div></div>
+      <div class="mp-stat"><div class="mp-stat-k">Toplam kâr</div><div class="mp-stat-v {{ k.kar_usd | renk }}">{{ k.kar_usd | dolar(0, true) }}</div></div>
+      <div class="mp-stat"><div class="mp-stat-k">Long / Short kârı</div><div class="mp-stat-v">{{ k.long_kar | dolar(0, true) }} / {{ k.short_kar | dolar(0, true) }}</div></div>
+      <div class="mp-stat"><div class="mp-stat-k">Kârlı işlem oranı</div><div class="mp-stat-v">{{ k.kazanan_oran | sayi(0) }}%</div></div>
+      <div class="mp-stat"><div class="mp-stat-k">Ort. kazanç / kayıp</div><div class="mp-stat-v">{{ k.ort_kazanc | dolar(0, true) }} / {{ k.ort_kayip | dolar(0, true) }}</div></div>
+      <div class="mp-stat"><div class="mp-stat-k">Kâr faktörü</div><div class="mp-stat-v">{{ k.kar_faktoru | sayi(2) }}</div></div>
+    </div>
+    <div class="table">
+      <table class="mp-poz">
+        <thead><tr><th>Ticker</th><th>Varlık</th><th>Yön</th><th>Açılış</th><th>Kapanış</th><th class="sag">Gün</th><th class="sag">Büyüklük</th><th class="sag">Getiri</th><th class="sag">Kâr ($)</th></tr></thead>
+        <tbody>
+          {% for x in v.kapananlar %}
+          <tr>
+            <td><b>{{ x.ticker }}</b></td><td>{{ x.ad }}</td>
+            <td class="{{ 'neg' if x.yon == 'short' else '' }}">{{ x.yon | upper }}</td>
+            <td class="mp-tarih">{{ x.acilis or "—" }}</td><td class="mp-tarih">{{ x.kapanis or "—" }}</td>
+            <td class="sag">{{ x.gun if x.gun is not none else "—" }}</td>
+            <td class="sag">{% if x.tutar_usd %}{{ x.tutar_usd | dolar }}{% else %}—{% endif %}</td>
+            <td class="sag {{ x.getiri | renk }}">{% if x.getiri is not none %}{{ x.getiri | yuzde(1) }}{% else %}—{% endif %}</td>
+            <td class="sag {{ x.kar_usd | renk }}">{{ x.kar_usd | dolar(2, true) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="ts">
+      Eski tablodan (15.04.2026'dan beri). Tablo alış/satış tarihlerini tutmadığı için tarihler tahminidir:
+      açılış, maliyet fiyatının günlük fiyat aralığına girdiği ilk gün; kapanış, maliyet × (1 + getiri)
+      fiyatının aralığa girdiği ilk gün. Kâr tablodaki gibidir; aradaki günlük değer fiyatlardan izlenir.
+      Büyüklük USD; short'ta getiri, fiyat düştükçe pozitiftir.
+    </p>
+  </section>
+  {% endif %}
 
   <section class="mp-kart">
     <div class="mp-kart-ust"><span class="mp-baslik">Temettüler</span></div>
@@ -206,7 +247,8 @@
   </section>
 
   <section class="mp-kart">
-    <div class="mp-kart-ust"><span class="mp-baslik">İşlemler</span></div>
+    <div class="mp-kart-ust"><span class="mp-baslik">İşlemler</span><span class="ts">{{ v.islemler | length }} işlem · en yeni üstte</span></div>
+    <details{% if v.islemler | length <= 20 %} open{% endif %}><summary class="ts">işlem listesini göster</summary>
     <div class="table">
       <table>
         <thead><tr><th>Tarih</th><th>Ticker</th><th>İşlem</th><th class="sag">Fiyat</th><th class="sag">Tutar</th><th class="sag">Büyüklük</th></tr></thead>
@@ -214,8 +256,8 @@
           {% for a in v.islemler %}
           <tr>
             <td>{{ a.tarih }}</td><td>{{ a.ticker }}</td>
-            <td class="{{ 'neg' if a.tur in ('SHORT', 'FON SATIŞ') else 'poz' }}">{{ a.tur }}</td>
-            <td class="sag">{{ a.fiyat | sayi(2) }} {{ "₺" if a.para == "TRY" else "$" }}</td>
+            <td class="{{ 'neg' if a.tur in ('SHORT', 'FON SATIŞ', 'SATIŞ') else 'poz' }}">{{ a.tur }}</td>
+            <td class="sag">{% if a.fiyat is not none %}{{ a.fiyat | sayi(2) }} {{ {"TRY": "₺", "EUR": "€", "SEK": "kr"}.get(a.para, "$") }}{% else %}—{% endif %}</td>
             <td class="sag">{{ a.tutar_usd | dolar }}</td>
             <td class="sag">{{ a.agirlik | sayi(2) }}%</td>
           </tr>
@@ -223,10 +265,12 @@
         </tbody>
       </table>
     </div>
+    </details>
     <p class="ts">
       {% if v.fon %}Kalan para {{ v.fon }} fonunda tutulur; yeni bir long alımın parası bu fondan,
       alım günü kapanış fiyatından satılarak karşılanır.{% else %}Kalan para nakitte (USD, faizsiz) tutulur; yeni bir long alımın parası nakitten karşılanır.{% endif %}
-      Short satıştan gelen para nakitte teminat olarak bekler.
+      Short satıştan gelen para nakitte teminat olarak bekler. Portföy kaldıraçlı olabilir
+      (long + short toplamı portföy değerini aşabilir); nakit eksiye düştüğünde faiz işlenmez.
       Büyüklük, işlem günündeki portföy değerine (bir önceki kapanış) oranıdır.
     </p>
   </section>

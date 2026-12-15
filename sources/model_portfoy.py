@@ -4,7 +4,12 @@ faktor analizi ve endekslerle getiri karsilastirmasi.
 
 Kurallar
 --------
-- Portfoy BASLANGIC_TARIHI'nde BASLANGIC_SERMAYE (USD) ile baslar. Her sey
+- Portfoy BASLANGIC_TARIHI'nde BASLANGIC_SERMAYE (USD) ile baslar. 15.04.2026 -
+  08.12.2026 arasindaki eski islemler (tutar USD olarak sabit, tarihler
+  tahmini) model_portfoy_eski.py'de; kapanmis olanlarin fiyatlari degismedigi
+  icin model_portfoy_eski_fiyat.json'da saklanir (eski_fiyat_onbellegi_olustur).
+  Kapanan islemin kari tablodaki gibidir; gunluk yolu fiyatlardan izlenir.
+  Portfoy kaldiracli olabilir: nakit eksiye duserse faiz islenmez. Her sey
   USD cinsinden hesaplanir; TL hisselerin fiyatlari o gunun USDTRY
   kapanisiyla (FX_IDC:USDTRY) dolara cevrilir.
 - ALIMLAR'daki her alimin tutari = agirlik x portfoyun alim gunundeki degeri
@@ -33,41 +38,45 @@ Yeni bir hisse alindiginda (ya da short acildiginda) ALIMLAR'a bir satir
 eklemek yeterli. Var olan bir pozisyona ekleme icin agirlik yerine
 hedef_agirlik verilir: alim tutari = hedef_agirlik x portfoy degeri - pozisyonun
 alim fiyatindan degeri (yani ekleme sonrasi pozisyon hedef agirliga cikar).
-Tablodaki alis fiyati, eklemelerle agirlikli ortalama maliyettir. Pozisyon kapatma (satis / short kapatma) henuz yok.
+Tablodaki alis fiyati, eklemelerle agirlikli ortalama maliyettir. Pozisyon kapatma
+simdilik yalnizca eski islemlerde (cikis + kar) var.
 """
+import json
 import logging
 import time
 from datetime import date, timedelta, timezone
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import requests
 from tvDatafeed import Interval, TvDatafeed
 
+from sources.model_portfoy_eski import ESKI_ISLEMLER, NAKIT_DUZELTME
+
 log = logging.getLogger(__name__)
 
 TR_TZ = timezone(timedelta(hours=3))
 N_BARS = 1100  # ~4 yil: 3Y karsilastirma ve 2Y beta icin yeterli
 
-BASLANGIC_TARIHI = "2026-12-08"
-BASLANGIC_SERMAYE = 100_000.0
+BASLANGIC_TARIHI = "2026-04-15"
+BASLANGIC_SERMAYE = 10_000.0
+ESKI_FIYAT_DOSYASI = Path(__file__).with_name("model_portfoy_eski_fiyat.json")
 
 # Kalan paranin tutuldugu ETF; None = duz nakit (faizsiz). Ornek:
 # FON = dict(ticker="SGOV", borsa="NYSE", yahoo="SGOV", para="USD",
 #            ad="iShares 0-3 Month Treasury Bond ETF")
 FON = None
 
+# 08.12.2026'dan beri eklenenler (agirlik x o gunku portfoy degeri). OMSE ve
+# TLT eski islemlerden acik oldugu icin burada yok.
 ALIMLAR = [
-    dict(ticker="OMSE", borsa="NASDAQ", yahoo="OMSE", para="USD",
-         ad="OMS Energy Technologies Inc.", tarih="2026-12-08", fiyat=4.31, agirlik=0.03),
     dict(ticker="BIMAS", borsa="BIST", yahoo="BIMAS.IS", para="TRY",
          ad="BİM Birleşik Mağazalar", tarih="2026-12-08", fiyat=369.50, agirlik=0.05),
     dict(ticker="TABGD", borsa="BIST", yahoo="TABGD.IS", para="TRY",
          ad="TAB Gıda Sanayi ve Ticaret", tarih="2026-12-08", fiyat=172.9, agirlik=0.04),
     dict(ticker="TABGD", borsa="BIST", yahoo="TABGD.IS", para="TRY",  # ekleme: %5'e tamamla
          ad="TAB Gıda Sanayi ve Ticaret", tarih="2026-12-11", fiyat=166.0, hedef_agirlik=0.05),
-    dict(ticker="TLT", borsa="NASDAQ", yahoo="TLT", para="USD",
-         ad="iShares 20+ Year Treasury Bond ETF", tarih="2026-12-08", fiyat=80.61, agirlik=0.05),
     dict(ticker="IGV", borsa="CBOE", yahoo="IGV", para="USD", yon="short",
          ad="iShares Expanded Tech-Software Sector ETF", tarih="2026-12-08", fiyat=101.0, agirlik=0.02),
     dict(ticker="AKGRT", borsa="BIST", yahoo="AKGRT.IS", para="TRY",
@@ -215,31 +224,77 @@ def _takvim(tarihler, degerler, baz):
     return yillar
 
 
+def _eski_fiyatlar():
+    """Kapanmis eski islemlerin onbellekteki fiyatlari: "TICKER:BORSA" -> Series."""
+    if not ESKI_FIYAT_DOSYASI.exists():
+        return {}
+    ham = json.loads(ESKI_FIYAT_DOSYASI.read_text(encoding="utf-8"))
+    return {k: pd.Series(v["c"], index=pd.DatetimeIndex(v["t"]), dtype=float)
+            for k, v in ham.items()}
+
+
+def eski_fiyat_onbellegi_olustur():
+    """Kapanmis eski islemlerin gunluk kapanislarini (faktor penceresi icin
+    girisin ~14 ay oncesinden cikisin 10 gun sonrasina) dosyaya yazar. Islem
+    listesi degisince elle calistirilir."""
+    tv = _Tv()
+    out = {}
+    for a in ESKI_ISLEMLER:
+        if not a["cikis"]:
+            continue
+        anahtar = f'{a["ticker"]}:{a["borsa"]}'
+        s = tv.gunluk(a["ticker"], a["borsa"])
+        if s is None:
+            raise RuntimeError(f"fiyat cekilemedi: {anahtar}")
+        bas = pd.Timestamp(a["tarih"]) - pd.DateOffset(months=14)
+        bit = pd.Timestamp(a["cikis"]) + pd.Timedelta(days=10)
+        s = s[(s.index >= bas) & (s.index <= bit)]
+        out[anahtar] = {"t": [d.date().isoformat() for d in s.index],
+                        "c": [round(float(v), 4) for v in s]}
+    ESKI_FIYAT_DOSYASI.write_text(json.dumps(out, separators=(",", ":")), encoding="utf-8")
+    return len(out)
+
+
 def fetch():
     tv = _Tv()
     bas = pd.Timestamp(BASLANGIC_TARIHI)
 
-    # --- pozisyon fiyatlari (USD)
-    varliklar = {a["ticker"]: a for a in ALIMLAR}
+    # --- varliklar: anahtar -> tanim (eski islemlerde ayni ticker birden fazla
+    # kez acilmis olabilir, o yuzden ticker yerine anahtar)
+    varliklar = {}
+    for a in ESKI_ISLEMLER:
+        varliklar[a["anahtar"]] = a
+    for a in ALIMLAR:
+        k = a.get("anahtar", a["ticker"])
+        if k in varliklar and not varliklar[k].get("eski"):
+            continue
+        if k in varliklar:
+            raise RuntimeError(f"anahtar cakismasi: {k}")
+        varliklar[k] = dict(a, anahtar=k)
     if FON:
-        varliklar[FON["ticker"]] = FON
+        varliklar[FON["ticker"]] = dict(FON, anahtar=FON["ticker"])
     usdtry = tv.gunluk("USDTRY", "FX_IDC")
     if usdtry is None:
         raise RuntimeError("USDTRY cekilemedi")
+    onbellek = _eski_fiyatlar()
     ham = {}
-    for t, a in varliklar.items():
-        s = tv.gunluk(t, a["borsa"])
+    for k, a in varliklar.items():
+        s = onbellek.get(f'{a["ticker"]}:{a["borsa"]}') if a.get("cikis") else None
         if s is None:
-            raise RuntimeError(f"fiyat cekilemedi: {a['borsa']}:{t}")
-        ham[t] = s
+            s = tv.gunluk(a["ticker"], a["borsa"])
+        if s is None:
+            raise RuntimeError(f"fiyat cekilemedi: {a['borsa']}:{a['ticker']}")
+        ham[k] = s
 
     bitis = max(s.index[-1] for s in ham.values())
     izgara = _izgara(list(ham.values()), bitis)
     kur = _hizala(usdtry, izgara)
-    yerel = {t: _hizala(s, izgara) for t, s in ham.items()}
-    usd = {t: (yerel[t] / kur if varliklar[t]["para"] == "TRY" else yerel[t]) for t in ham}
+    yerel = {k: _hizala(s, izgara) for k, s in ham.items()}
+    usd = {k: (yerel[k] / kur if varliklar[k]["para"] == "TRY" else yerel[k]) for k in ham}
 
-    olaylar = {t: _yahoo_olaylar(a["yahoo"]) for t, a in varliklar.items()}
+    # kapanmis islemlerin kari sabit: temettu/bolunme gerekmez
+    olaylar = {k: (({}, {}) if a.get("cikis") else _yahoo_olaylar(a["yahoo"]))
+               for k, a in varliklar.items()}
 
     # --- simulasyon
     gunler = izgara[izgara >= bas]
@@ -250,61 +305,103 @@ def fetch():
         g = gunler[gunler >= pd.Timestamp(tarih)]
         return g[0] if len(g) else None
 
-    alim_gunu = {}
-    for a in ALIMLAR:
+    alim_gunu, cikis_gunu, duzeltme_gunu = {}, {}, {}
+    for a in ESKI_ISLEMLER + ALIMLAR:
         g = ilk_gun(a["tarih"])
         if g is not None:
             alim_gunu.setdefault(g, []).append(a)
+        if a.get("cikis") and (g := ilk_gun(a["cikis"])) is not None:
+            cikis_gunu.setdefault(g, []).append(a)
+    for tarih, tutar, aciklama in NAKIT_DUZELTME:
+        if (g := ilk_gun(tarih)) is not None:
+            duzeltme_gunu.setdefault(g, []).append((tutar, aciklama))
 
-    pay = {t: 0.0 for t in varliklar}
-    maliyet = {t: 0.0 for t in varliklar}
-    maliyet_yerel = {t: 0.0 for t in varliklar}  # yerel para birimiyle, ortalama alis fiyati icin
+    pay = {k: 0.0 for k in varliklar}
+    maliyet = {k: 0.0 for k in varliklar}
+    maliyet_yerel = {k: 0.0 for k in varliklar}  # yerel para birimiyle, ortalama alis fiyati icin
     giris_fiyati = {}  # ilk alimin fiyati (yerel para birimi)
-    temettu_toplam = {t: 0.0 for t in varliklar}
+    temettu_toplam = {k: 0.0 for k in varliklar}
     ilk_alim = {}
     nakit = BASLANGIC_SERMAYE
     teminat = 0.0  # short satislardan gelen, nakitte bekleyen para
     onceki_deger = BASLANGIC_SERMAYE
-    seri, agirlik_gecmisi, temettu_kayitlari, islemler = [], [], [], []
+    seri, agirlik_gecmisi, temettu_kayitlari, islemler, kapananlar = [], [], [], [], []
 
-    def islem(d, t, tur, fiyat, para, tutar):
-        islemler.append({"tarih": d.date().isoformat(), "ticker": t, "tur": tur,
-                         "fiyat": round(float(fiyat), 4), "para": para,
+    def islem(d, k, tur, fiyat, para, tutar):
+        islemler.append({"tarih": d.date().isoformat(), "anahtar": k,
+                         "ticker": varliklar[k]["ticker"] if k in varliklar else k, "tur": tur,
+                         "fiyat": None if fiyat is None else round(float(fiyat), 4), "para": para,
                          "tutar_usd": round(float(tutar), 2),
                          "agirlik": round(float(tutar) / onceki_deger * 100, 2)})
     fon_t = FON["ticker"] if FON else None
 
     for d in gunler:
         # temettuler: hak dusum gunu d'de, onceki kapanista elde tutulan paylar
-        for t, (temettu, _) in olaylar.items():
-            if pay[t] != 0 and d in temettu and d > ilk_alim.get(t, d):
-                hisse_basi = temettu[d] / (kur[d] if varliklar[t]["para"] == "TRY" else 1.0)
-                tutar = pay[t] * hisse_basi
+        for k, (temettu, _) in olaylar.items():
+            if pay[k] != 0 and d in temettu and d > ilk_alim.get(k, d):
+                hisse_basi = temettu[d] / (kur[d] if varliklar[k]["para"] == "TRY" else 1.0)
+                tutar = pay[k] * hisse_basi
                 nakit += tutar
-                temettu_toplam[t] += tutar
+                temettu_toplam[k] += tutar
                 temettu_kayitlari.append({
-                    "tarih": d.date().isoformat(), "ticker": t,
-                    "hisse_basi": round(temettu[d], 6), "para": varliklar[t]["para"],
-                    "pay": round(pay[t], 4), "tutar_usd": round(tutar, 2),
+                    "tarih": d.date().isoformat(), "ticker": varliklar[k]["ticker"],
+                    "hisse_basi": round(temettu[d], 6), "para": varliklar[k]["para"],
+                    "pay": round(pay[k], 4), "tutar_usd": round(tutar, 2),
                 })
+
+        # kapanan eski islemler (kayitli karla)
+        for a in cikis_gunu.get(d, []):
+            k = a["anahtar"]
+            if pay[k] == 0:
+                continue
+            oran = a["kar"] / a["tutar"]
+            if a["yon"] == "short":
+                odenen = a["tutar"] - a["kar"]
+                nakit -= odenen
+                teminat -= a["tutar"]
+                islem(d, k, "SHORT KAPAMA", a["fiyat"] * (1 - oran), "USD" if a["para"] == "TRY" else a["para"], odenen)
+            else:
+                alinan = a["tutar"] + a["kar"]
+                nakit += alinan
+                islem(d, k, "SATIŞ", a["fiyat"] * (1 + oran), "USD" if a["para"] == "TRY" else a["para"], alinan)
+            kapananlar.append({
+                "anahtar": k, "ticker": a["ticker"], "ad": a["ad"], "yon": a["yon"],
+                "acilis": ilk_alim[k].date().isoformat(), "kapanis": d.date().isoformat(),
+                "gun": int((d - ilk_alim[k]).days), "tutar_usd": round(a["tutar"], 2),
+                "kar_usd": round(a["kar"], 2), "getiri": _yuzde(oran),
+            })
+            pay[k] = 0.0
+            maliyet[k] = 0.0
 
         # alimlar
         for a in alim_gunu.get(d, []):
-            t = a["ticker"]
-            _, bolunme = olaylar[t]
-            carpan = float(np.prod([r for g, r in bolunme.items() if g > d] or [1.0]))
-            fiyat_usd = a["fiyat"] / (kur[d] if a["para"] == "TRY" else 1.0) / carpan
-            if "hedef_agirlik" in a:
-                tutar = max(0.0, a["hedef_agirlik"] * onceki_deger - pay[t] * fiyat_usd)
+            k = a.get("anahtar", a["ticker"])
+            _, bolunme = olaylar[k]
+            # eski islemlerin tarihleri bolunmeye gore duzeltilmis fiyatlardan
+            # tahmin edildi: maliyetleri de duzeltilmis kabul edilir
+            carpan = 1.0 if a.get("eski") else float(
+                np.prod([r for g, r in bolunme.items() if g > d] or [1.0]))
+            islem_para = "USD" if a.get("eski") and a["para"] == "TRY" else a["para"]
+            if a.get("cikis"):
+                # kapanmis eski islem: gunluk yol o gunun kapanisindan izlenir
+                fiyat_usd = float(usd[k][d])
+            else:
+                fiyat_usd = a["fiyat"] / (kur[d] if a["para"] == "TRY" else 1.0) / carpan
+            if "tutar" in a:
+                tutar = a["tutar"]
+            elif "hedef_agirlik" in a:
+                tutar = max(0.0, a["hedef_agirlik"] * onceki_deger - pay[k] * fiyat_usd)
             else:
                 tutar = a["agirlik"] * onceki_deger
             if a.get("yon", "long") == "short":
-                pay[t] -= tutar / fiyat_usd
-                maliyet[t] -= tutar
+                pay[k] -= tutar / fiyat_usd
+                maliyet[k] -= tutar
+                maliyet_yerel[k] -= tutar / fiyat_usd * (a["fiyat"] / carpan)
                 nakit += tutar
                 teminat += tutar
-                ilk_alim.setdefault(t, d)
-                islem(d, t, "SHORT", a["fiyat"], a["para"], tutar)
+                giris_fiyati.setdefault(k, a["fiyat"] / carpan)
+                ilk_alim.setdefault(k, d)
+                islem(d, k, "SHORT", a["fiyat"], islem_para, tutar)
                 continue
             if fon_t and (d != gunler[0] or pay[fon_t] > 0):
                 # parayi fondan cikar (kapanistan sat), yetmezse nakitten
@@ -317,12 +414,19 @@ def fetch():
                 if satilan > 0:
                     islem(d, fon_t, "FON SATIŞ", yerel[fon_t][d], FON["para"], satilan * fon_fiyat)
             nakit -= tutar
-            pay[t] += tutar / fiyat_usd
-            maliyet[t] += tutar
-            maliyet_yerel[t] += tutar / fiyat_usd * (a["fiyat"] / carpan)
-            islem(d, t, "LONG EKLEME" if t in ilk_alim else "LONG", a["fiyat"], a["para"], tutar)
-            giris_fiyati.setdefault(t, a["fiyat"] / carpan)
-            ilk_alim.setdefault(t, d)
+            pay[k] += tutar / fiyat_usd
+            maliyet[k] += tutar
+            maliyet_yerel[k] += tutar / fiyat_usd * (a["fiyat"] / carpan)
+            islem(d, k, "LONG EKLEME" if k in ilk_alim else "LONG", a["fiyat"], islem_para, tutar)
+            giris_fiyati.setdefault(k, a["fiyat"] / carpan)
+            ilk_alim.setdefault(k, d)
+
+        for tutar, aciklama in duzeltme_gunu.get(d, []):
+            nakit += tutar
+            islemler.append({"tarih": d.date().isoformat(), "anahtar": "", "ticker": "—",
+                             "tur": aciklama, "fiyat": None, "para": "USD",
+                             "tutar_usd": round(tutar, 2),
+                             "agirlik": round(tutar / onceki_deger * 100, 2)})
 
         if d == gunler[0] and fon_t:
             # ilk gun: kalan tum nakit (short teminati haric) fona, kapanistan
@@ -334,13 +438,20 @@ def fetch():
             islem(d, fon_t, "FON ALIM", yerel[fon_t][d], FON["para"], yatirilan)
             ilk_alim.setdefault(fon_t, d)
 
-        degerler = {t: pay[t] * usd[t][d] for t in varliklar}
+        # elde olmayan varlik 0 (fiyati o gun henuz yoksa NaN olmasin)
+        degerler = {k: (pay[k] * usd[k][d] if pay[k] else 0.0) for k in varliklar}
+        if not np.isfinite(sum(degerler.values())):
+            eksik = [varliklar[k]["ticker"] for k, v in degerler.items() if not np.isfinite(v)]
+            raise RuntimeError(f"{d.date()} fiyat yok: {eksik}")
         toplam = sum(degerler.values()) + nakit
-        agirlik_gecmisi.append({t: v / toplam for t, v in degerler.items()})
+        agirlik_gecmisi.append({k: v / toplam for k, v in degerler.items()})
+        long_d = sum(v for v in degerler.values() if v > 0)
+        short_d = -sum(v for v in degerler.values() if v < 0)
         seri.append({
             "tarih": d.date().isoformat(),
             "deger": round(toplam, 2),
             "nakit": round(nakit, 2),
+            "brut": round((long_d + short_d) / toplam * 100, 1),
         })
         onceki_deger = toplam
 
@@ -365,7 +476,8 @@ def fetch():
             continue
         r = usd[t].pct_change().to_numpy()
         satir = {
-            "ticker": t, "ad": a["ad"], "para": a["para"], "fon": t == fon_t,
+            "ticker": a["ticker"], "anahtar": t, "ad": a["ad"], "para": a["para"], "fon": t == fon_t,
+            "eski": bool(a.get("eski")),
             "yon": "short" if pay[t] < 0 else "long",
             "agirlik": _yuzde(pay[t] * usd[t][son] / toplam_son),
             "deger_usd": round(float(pay[t] * usd[t][son]), 2),
@@ -408,6 +520,26 @@ def fetch():
     toplam_satir["getiri_6a"] = round(sum(r6), 1) if r6 else None
     toplam_satir["temettu_usd"] = round(sum(temettu_toplam.values()), 2)
 
+    # --- kapanan islemler (en son kapanan ustte) ve ozet istatistik
+    for tarih, tutar, aciklama in NAKIT_DUZELTME:
+        kapananlar.append({"anahtar": "", "ticker": "EEM", "ad": aciklama.split(" short")[0],
+                           "yon": "short", "acilis": None, "kapanis": None, "gun": None,
+                           "tutar_usd": None, "kar_usd": round(tutar, 2), "getiri": None})
+    kapananlar.sort(key=lambda x: x["kapanis"] or "", reverse=True)
+    karlar = [x["kar_usd"] for x in kapananlar]
+    kazanc = [x for x in karlar if x > 0]
+    kayip = [x for x in karlar if x < 0]
+    kapanan_ozet = {
+        "adet": len(karlar),
+        "kar_usd": round(sum(karlar), 2),
+        "kazanan_oran": _yuzde(len(kazanc) / len(karlar), 0) if karlar else None,
+        "ort_kazanc": round(sum(kazanc) / len(kazanc), 2) if kazanc else None,
+        "ort_kayip": round(sum(kayip) / len(kayip), 2) if kayip else None,
+        "kar_faktoru": round(sum(kazanc) / -sum(kayip), 2) if kayip else None,
+        "long_kar": round(sum(x["kar_usd"] for x in kapananlar if x["yon"] == "long"), 2),
+        "short_kar": round(sum(x["kar_usd"] for x in kapananlar if x["yon"] == "short"), 2),
+    }
+
     # --- faktor analizi
     faktor = _faktor_analizi(etf_ham, izgara, usd, gunler, agirlik_gecmisi, deger)
 
@@ -439,7 +571,9 @@ def fetch():
         "pozisyonlar": pozisyonlar,
         "toplam": toplam_satir,
         "temettuler": temettu_kayitlari[::-1],
-        "islemler": islemler,
+        "islemler": islemler[::-1],
+        "kapananlar": kapananlar,
+        "kapanan_ozet": kapanan_ozet,
         "faktor": faktor,
         "karsilastirma": karsilastirma,
     }
